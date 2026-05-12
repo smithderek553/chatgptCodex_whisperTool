@@ -3,10 +3,9 @@ import os
 import tempfile
 import threading
 import time
-import tkinter as tk
 import winsound
-from tkinter import scrolledtext
 
+import customtkinter as ctk
 import numpy as np
 import pyperclip
 import sounddevice as sd
@@ -35,39 +34,112 @@ class WhisperGui:
     def __init__(self, root):
         self.root = root
         self.root.title("Whisper Voice Dictation")
+        self.root.geometry("920x620")
+        self.root.minsize(760, 500)
+        self.root.configure(fg_color="#111827")
 
         self.model = None
         self.started = False
         self.running = True
 
-        self.status = tk.Label(root, text="Loading Whisper base model...")
-        self.status.pack(padx=10, pady=5)
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_rowconfigure(1, weight=1)
 
-        self.textbox = scrolledtext.ScrolledText(root, width=90, height=20, wrap=tk.WORD)
-        self.textbox.pack(padx=10, pady=10)
+        header = ctk.CTkFrame(root, fg_color="transparent")
+        header.grid(row=0, column=0, sticky="ew", padx=24, pady=(24, 12))
+        header.grid_columnconfigure(0, weight=1)
 
-        self.copy_button = tk.Button(root, text="Copy to Clipboard", command=self.copy_to_clipboard)
-        self.copy_button.pack(padx=10, pady=5)
+        title = ctk.CTkLabel(
+            header,
+            text="Whisper Dictation",
+            font=ctk.CTkFont(size=28, weight="bold"),
+            text_color="#F9FAFB",
+        )
+        title.grid(row=0, column=0, sticky="w")
 
-        self.clear_button = tk.Button(root, text="Clear Text", command=self.clear_text)
-        self.clear_button.pack(padx=10, pady=5)
+        subtitle = ctk.CTkLabel(
+            header,
+            text="Voice capture workspace",
+            font=ctk.CTkFont(size=14),
+            text_color="#9CA3AF",
+        )
+        subtitle.grid(row=1, column=0, sticky="w", pady=(4, 0))
+
+        controls = ctk.CTkFrame(header, fg_color="transparent")
+        controls.grid(row=0, column=1, rowspan=2, sticky="e")
+
+        self.copy_button = ctk.CTkButton(
+            controls,
+            text="Copy",
+            width=112,
+            height=38,
+            fg_color="#2563EB",
+            hover_color="#1D4ED8",
+            command=self.copy_to_clipboard,
+        )
+        self.copy_button.grid(row=0, column=0, padx=(0, 10))
+
+        self.clear_button = ctk.CTkButton(
+            controls,
+            text="Clear",
+            width=112,
+            height=38,
+            fg_color="#374151",
+            hover_color="#4B5563",
+            command=self.clear_text,
+        )
+        self.clear_button.grid(row=0, column=1)
+
+        content = ctk.CTkFrame(root, fg_color="#0B1220", corner_radius=8)
+        content.grid(row=1, column=0, sticky="nsew", padx=24, pady=(0, 18))
+        content.grid_columnconfigure(0, weight=1)
+        content.grid_rowconfigure(0, weight=1)
+
+        self.textbox = ctk.CTkTextbox(
+            content,
+            wrap="word",
+            border_width=1,
+            border_color="#1F2937",
+            fg_color="#111827",
+            text_color="#E5E7EB",
+            scrollbar_button_color="#374151",
+            scrollbar_button_hover_color="#4B5563",
+            font=ctk.CTkFont(size=16),
+            corner_radius=8,
+        )
+        self.textbox.grid(row=0, column=0, sticky="nsew", padx=14, pady=14)
+
+        footer = ctk.CTkFrame(root, fg_color="transparent")
+        footer.grid(row=2, column=0, sticky="ew", padx=24, pady=(0, 20))
+        footer.grid_columnconfigure(0, weight=1)
+
+        self.status = ctk.CTkLabel(
+            footer,
+            text="Loading Whisper base model...",
+            height=32,
+            corner_radius=16,
+            fg_color="#172033",
+            text_color="#D1D5DB",
+            font=ctk.CTkFont(size=13),
+        )
+        self.status.grid(row=0, column=0, sticky="w")
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
         threading.Thread(target=self.load_and_listen, daemon=True).start()
 
     def set_status(self, message):
-        self.root.after(0, lambda: self.status.config(text=message))
+        self.root.after(0, lambda: self.status.configure(text=message))
 
     def append_textbox_text(self, text):
         updated = threading.Event()
 
         def update():
-            existing_text = self.textbox.get("1.0", tk.END).strip()
+            existing_text = self.textbox.get("1.0", "end").strip()
             separator = "\n\n" if existing_text else ""
 
-            self.textbox.insert(tk.END, f"{separator}{text}")
-            self.textbox.see(tk.END)
+            self.textbox.insert("end", f"{separator}{text}")
+            self.textbox.see("end")
             updated.set()
 
         self.root.after(0, update)
@@ -206,12 +278,12 @@ class WhisperGui:
         return result["text"].strip()
 
     def copy_to_clipboard(self):
-        text = self.textbox.get("1.0", tk.END).strip()
+        text = self.textbox.get("1.0", "end").strip()
         pyperclip.copy(text)
         self.set_status("Copied to clipboard.")
 
     def clear_text(self):
-        self.textbox.delete("1.0", tk.END)
+        self.textbox.delete("1.0", "end")
         self.set_status("Text cleared.")
 
     def cleanup_model(self):
@@ -232,6 +304,9 @@ class WhisperGui:
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
+    ctk.set_appearance_mode("dark")
+    ctk.set_default_color_theme("blue")
+
+    root = ctk.CTk()
     app = WhisperGui(root)
     root.mainloop()

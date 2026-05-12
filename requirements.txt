@@ -1,0 +1,7 @@
+customtkinter
+numpy
+openai-whisper
+pyperclip
+scipy
+sounddevice
+torch
