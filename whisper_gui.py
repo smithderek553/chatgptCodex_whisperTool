@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import tkinter as tk
+import winsound
 from tkinter import scrolledtext
 
 import numpy as np
@@ -26,6 +27,8 @@ SILENCE_SECONDS = 1.25
 MAX_RECORD_SECONDS = 30
 MESSAGE_COOLDOWN_SECONDS = 1.5
 READY_QUIET_SECONDS = 0.75
+BEEP_FREQUENCY = 880
+BEEP_DURATION_MS = 150
 
 
 class WhisperGui:
@@ -114,6 +117,7 @@ class WhisperGui:
             time.sleep(0.1)
 
         if self.running:
+            winsound.Beep(BEEP_FREQUENCY, BEEP_DURATION_MS)
             self.wait_for_quiet()
 
     def wait_for_quiet(self):
