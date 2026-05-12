@@ -1,6 +1,8 @@
 import gc
+import os
 import tempfile
 import threading
+import time
 import tkinter as tk
 from tkinter import scrolledtext
 
@@ -22,6 +24,8 @@ STOP_PHRASES = ["stop whisper", "unload whisper"]
 SILENCE_THRESHOLD = 0.01
 SILENCE_SECONDS = 1.25
 MAX_RECORD_SECONDS = 30
+MESSAGE_COOLDOWN_SECONDS = 1.5
+READY_QUIET_SECONDS = 0.75
 
 
 class WhisperGui:
@@ -52,12 +56,19 @@ class WhisperGui:
     def set_status(self, message):
         self.root.after(0, lambda: self.status.config(text=message))
 
-    def set_textbox_text(self, text):
+    def append_textbox_text(self, text):
+        updated = threading.Event()
+
         def update():
-            self.textbox.delete("1.0", tk.END)
-            self.textbox.insert(tk.END, text)
+            existing_text = self.textbox.get("1.0", tk.END).strip()
+            separator = "\n\n" if existing_text else ""
+
+            self.textbox.insert(tk.END, f"{separator}{text}")
+            self.textbox.see(tk.END)
+            updated.set()
 
         self.root.after(0, update)
+        updated.wait(timeout=2)
 
     def load_and_listen(self):
         self.model = whisper.load_model(MODEL_NAME)
@@ -91,8 +102,41 @@ class WhisperGui:
                 self.root.after(500, self.root.destroy)
                 break
 
-            self.set_textbox_text(text)
-            self.set_status("Text ready. Edit if needed, then click Copy to Clipboard.")
+            self.append_textbox_text(text)
+            self.wait_between_messages()
+            self.set_status("Ready. Listening for the next message.")
+
+    def wait_between_messages(self):
+        self.set_status("Text added. Pausing briefly before the next message...")
+
+        cooldown_ends_at = time.monotonic() + MESSAGE_COOLDOWN_SECONDS
+        while self.running and time.monotonic() < cooldown_ends_at:
+            time.sleep(0.1)
+
+        if self.running:
+            self.wait_for_quiet()
+
+    def wait_for_quiet(self):
+        self.set_status("Waiting for quiet before listening again...")
+
+        chunk_duration = 0.25
+        chunk_samples = int(SAMPLE_RATE * chunk_duration)
+        quiet_chunks_needed = int(READY_QUIET_SECONDS / chunk_duration)
+        quiet_chunks = 0
+
+        with sd.InputStream(
+            samplerate=SAMPLE_RATE,
+            channels=CHANNELS,
+            dtype="float32"
+        ) as stream:
+            while self.running and quiet_chunks < quiet_chunks_needed:
+                chunk, _ = stream.read(chunk_samples)
+                volume = np.sqrt(np.mean(chunk ** 2))
+
+                if volume <= SILENCE_THRESHOLD:
+                    quiet_chunks += 1
+                else:
+                    quiet_chunks = 0
 
     def record_until_silence(self):
         self.set_status("Listening...")
@@ -140,11 +184,14 @@ class WhisperGui:
     def transcribe_audio(self, audio):
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
             write(temp_file.name, SAMPLE_RATE, audio)
+            temp_file_path = temp_file.name
 
             result = self.model.transcribe(
-                temp_file.name,
+                temp_file_path,
                 fp16=torch.cuda.is_available()
             )
+
+        os.remove(temp_file_path)
 
         return result["text"].strip()
 
