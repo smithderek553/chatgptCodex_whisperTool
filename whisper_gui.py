@@ -4,7 +4,6 @@ import tempfile
 import threading
 import time
 import tkinter as tk
-import winsound
 from tkinter import scrolledtext
 
 import numpy as np
@@ -29,6 +28,7 @@ MESSAGE_COOLDOWN_SECONDS = 1.5
 READY_QUIET_SECONDS = 0.75
 BEEP_FREQUENCY = 880
 BEEP_DURATION_MS = 150
+BEEP_VOLUME = 0.35
 
 
 class WhisperGui:
@@ -117,8 +117,26 @@ class WhisperGui:
             time.sleep(0.1)
 
         if self.running:
-            winsound.Beep(BEEP_FREQUENCY, BEEP_DURATION_MS)
+            self.play_ready_beep()
             self.wait_for_quiet()
+
+    def play_ready_beep(self):
+        try:
+            duration_seconds = BEEP_DURATION_MS / 1000
+            sample_count = int(SAMPLE_RATE * duration_seconds)
+            timeline = np.linspace(0, duration_seconds, sample_count, False)
+            tone = np.sin(BEEP_FREQUENCY * timeline * 2 * np.pi)
+            fade_samples = min(int(SAMPLE_RATE * 0.01), sample_count // 2)
+
+            if fade_samples:
+                fade = np.linspace(0, 1, fade_samples)
+                tone[:fade_samples] *= fade
+                tone[-fade_samples:] *= fade[::-1]
+
+            sd.play((tone * BEEP_VOLUME).astype(np.float32), SAMPLE_RATE)
+            sd.wait()
+        except sd.PortAudioError as error:
+            print(f"Could not play ready beep: {error}")
 
     def wait_for_quiet(self):
         self.set_status("Waiting for quiet before listening again...")
