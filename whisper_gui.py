@@ -1,5 +1,6 @@
 import gc
 import os
+import re
 import tempfile
 import threading
 import time
@@ -163,7 +164,7 @@ class WhisperGui:
 
             self.set_status("Transcribing...")
             text = self.transcribe_audio(audio)
-            normalized = text.lower()
+            normalized = self.normalize_command_text(text)
 
             print(f"You said: {text}")
 
@@ -195,14 +196,14 @@ class WhisperGui:
             self.set_status("Ready. Listening for the next message.")
 
     def handle_voice_command(self, normalized):
-        if PAUSE_PHRASE in normalized:
-            self.paused = True
-            self.set_status('Whisper paused. Say "unpause whisper" to resume.')
-            return True
-
         if UNPAUSE_PHRASE in normalized:
             self.paused = False
             self.set_status("Whisper unpaused. Listening for dictation.")
+            return True
+
+        if PAUSE_PHRASE in normalized:
+            self.paused = True
+            self.set_status('Whisper paused. Say "unpause whisper" to resume.')
             return True
 
         if CLEAR_PHRASE in normalized:
@@ -214,6 +215,9 @@ class WhisperGui:
             return True
 
         return False
+
+    def normalize_command_text(self, text):
+        return re.sub(r"[^a-z0-9 ]+", "", text.lower()).strip()
 
     def wait_between_messages(self, message="Text added. Pausing briefly before the next message..."):
         self.set_status(message)
