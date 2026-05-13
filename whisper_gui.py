@@ -17,7 +17,7 @@ from scipy.io.wavfile import write
 
 SAMPLE_RATE = 16000
 CHANNELS = 1
-MODEL_NAME = "base"
+MODEL_NAME = "small.en"
 
 START_PHRASE = "start whisper"
 STOP_PHRASES = ["stop whisper", "unload whisper"]
@@ -25,12 +25,13 @@ PAUSE_PHRASE = "pause whisper"
 UNPAUSE_PHRASE = "unpause whisper"
 CLEAR_PHRASE = "clear whisper"
 REPLACE_PHRASE = "replace whisper"
+COPY_PHRASE = "copy whisper"
 
 SILENCE_THRESHOLD = 0.01
 SILENCE_SECONDS = 1.25
 MAX_RECORD_SECONDS = 30
 MESSAGE_COOLDOWN_SECONDS = 1.5
-READY_QUIET_SECONDS = 0.75
+READY_QUIET_SECONDS = 1.5
 BEEP_FREQUENCY = 880
 BEEP_DURATION_MS = 150
 
@@ -121,7 +122,7 @@ class WhisperGui:
 
         self.status = ctk.CTkLabel(
             footer,
-            text="Loading Whisper base model...",
+            text=f"Loading Whisper {MODEL_NAME} model...",
             height=32,
             corner_radius=16,
             fg_color="#172033",
@@ -154,7 +155,7 @@ class WhisperGui:
     def load_and_listen(self):
         self.model = whisper.load_model(MODEL_NAME)
 
-        self.set_status('Say "start whisper" to begin dictation.')
+        self.set_status(f'Whisper {MODEL_NAME} ready. Say "start whisper" to begin dictation.')
 
         while self.running:
             audio = self.record_until_silence()
@@ -214,6 +215,10 @@ class WhisperGui:
             self.remove_last_textbox_entry()
             return True
 
+        if COPY_PHRASE in normalized:
+            self.copy_to_clipboard()
+            return True
+
         return False
 
     def normalize_command_text(self, text):
@@ -227,8 +232,8 @@ class WhisperGui:
             time.sleep(0.1)
 
         if self.running:
-            self.play_ready_beep()
             self.wait_for_quiet()
+            self.play_ready_beep()
 
     def play_ready_beep(self):
         try:
@@ -316,8 +321,21 @@ class WhisperGui:
         return result["text"].strip()
 
     def copy_to_clipboard(self):
-        text = self.textbox.get("1.0", "end").strip()
-        pyperclip.copy(text)
+        if threading.current_thread() is threading.main_thread():
+            text = self.textbox.get("1.0", "end").strip()
+            pyperclip.copy(text)
+            self.set_status("Copied to clipboard.")
+            return
+
+        copied = threading.Event()
+
+        def update():
+            text = self.textbox.get("1.0", "end").strip()
+            pyperclip.copy(text)
+            copied.set()
+
+        self.root.after(0, update)
+        copied.wait(timeout=2)
         self.set_status("Copied to clipboard.")
 
     def clear_text(self):
