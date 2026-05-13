@@ -20,6 +20,10 @@ MODEL_NAME = "base"
 
 START_PHRASE = "start whisper"
 STOP_PHRASES = ["stop whisper", "unload whisper"]
+PAUSE_PHRASE = "pause whisper"
+UNPAUSE_PHRASE = "unpause whisper"
+CLEAR_PHRASE = "clear whisper"
+REPLACE_PHRASE = "replace whisper"
 
 SILENCE_THRESHOLD = 0.01
 SILENCE_SECONDS = 1.25
@@ -40,6 +44,7 @@ class WhisperGui:
 
         self.model = None
         self.started = False
+        self.paused = False
         self.running = True
 
         self.root.grid_columnconfigure(0, weight=1)
@@ -177,12 +182,41 @@ class WhisperGui:
                 self.root.after(500, self.root.destroy)
                 break
 
+            if self.handle_voice_command(normalized):
+                self.wait_between_messages("Command handled. Pausing briefly...")
+                continue
+
+            if self.paused:
+                self.set_status('Whisper paused. Say "unpause whisper" or "stop whisper".')
+                continue
+
             self.append_textbox_text(text)
             self.wait_between_messages()
             self.set_status("Ready. Listening for the next message.")
 
-    def wait_between_messages(self):
-        self.set_status("Text added. Pausing briefly before the next message...")
+    def handle_voice_command(self, normalized):
+        if PAUSE_PHRASE in normalized:
+            self.paused = True
+            self.set_status('Whisper paused. Say "unpause whisper" to resume.')
+            return True
+
+        if UNPAUSE_PHRASE in normalized:
+            self.paused = False
+            self.set_status("Whisper unpaused. Listening for dictation.")
+            return True
+
+        if CLEAR_PHRASE in normalized:
+            self.clear_text()
+            return True
+
+        if REPLACE_PHRASE in normalized:
+            self.remove_last_textbox_entry()
+            return True
+
+        return False
+
+    def wait_between_messages(self, message="Text added. Pausing briefly before the next message..."):
+        self.set_status(message)
 
         cooldown_ends_at = time.monotonic() + MESSAGE_COOLDOWN_SECONDS
         while self.running and time.monotonic() < cooldown_ends_at:
@@ -283,8 +317,47 @@ class WhisperGui:
         self.set_status("Copied to clipboard.")
 
     def clear_text(self):
-        self.textbox.delete("1.0", "end")
+        if threading.current_thread() is threading.main_thread():
+            self.textbox.delete("1.0", "end")
+            self.set_status("Text cleared.")
+            return
+
+        cleared = threading.Event()
+
+        def update():
+            self.textbox.delete("1.0", "end")
+            cleared.set()
+
+        self.root.after(0, update)
+        cleared.wait(timeout=2)
         self.set_status("Text cleared.")
+
+    def remove_last_textbox_entry(self):
+        if threading.current_thread() is threading.main_thread():
+            self.delete_last_textbox_entry()
+            self.set_status("Last entry cleared.")
+            return
+
+        removed = threading.Event()
+
+        def update():
+            self.delete_last_textbox_entry()
+            removed.set()
+
+        self.root.after(0, update)
+        removed.wait(timeout=2)
+        self.set_status("Last entry cleared.")
+
+    def delete_last_textbox_entry(self):
+        text = self.textbox.get("1.0", "end").rstrip()
+        last_newline_index = text.rfind("\n")
+        remaining_text = text[:last_newline_index].rstrip() if last_newline_index != -1 else ""
+
+        self.textbox.delete("1.0", "end")
+
+        if remaining_text:
+            self.textbox.insert("end", remaining_text)
+            self.textbox.see("end")
 
     def cleanup_model(self):
         if self.model is not None:
